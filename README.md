@@ -82,6 +82,7 @@ uv run factory.py build products/parcel-tracking
 
 The agents build task by task. Each one starts from the work of the one before. After every task, the hidden
 tests of all tasks so far run again, so a new task cannot quietly break an old one.
+A build keeps its logs in `products/NAME/logs/` and its result table in `products/NAME/RESULT.md`.
 
 A product folder may contain `web.txt` with one line like `app.web:application`. Then the judge serves that WSGI
 app while the tests run, and the tests find its address in the environment variable `PRODUCT_URL`.

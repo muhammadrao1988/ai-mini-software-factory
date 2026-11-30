@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import inspect
 import json
 import os
 import re
@@ -273,9 +274,14 @@ def notes_for(failed: list[str], hidden: Path) -> list[str]:
     return notes
 
 
-def run_task(task: Path, text: str = "task.md", hidden: Path | None = None, serve: str | None = None) -> dict:
+def run_task(task: Path, text: str = "task.md", hidden: Path | None = None, serve: str | None = None,
+             logs: Path | None = None) -> dict:
+    """Let the agent build one task, judged by the hidden tests. Each try's log files go to `logs`
+    (default: out/logs/<task>/)."""
     spec = (task / text).read_text()
     hidden = hidden or task / "hidden"
+    logs = logs if logs is not None else HERE / "out" / "logs" / task.name
+    logs.mkdir(parents=True, exist_ok=True)
     workspace = new_workspace(task)
     result = {"task": task.name, "passed": False, "tries": 0, "seconds": 0, "cost": 0.0, "workspace": str(workspace),
               "history": []}
@@ -283,7 +289,6 @@ def run_task(task: Path, text: str = "task.md", hidden: Path | None = None, serv
     for attempt in range(1, MAX_TRIES + 1):
         print(f"  try {attempt}: agent is working ...", flush=True)
         started = time.time()
-        logs = HERE / "out" / "logs" / task.name
         answer = ask_agent(prompt, workspace, logs / f"try-{attempt}-agent.txt")
         run(["git", "add", "-A", "-N"], workspace)
         (logs / f"try-{attempt}-change.diff").write_text(run(["git", "diff", "HEAD"], workspace).stdout)
@@ -507,9 +512,17 @@ def start(idea: str, name: str, how_many: int, web: bool = False) -> None:
           f"\nThen build it:  uv run factory.py build products/{name}")
 
 
+# build always gives the real run_task its `logs` and puts its results into report() unchanged. Only a
+# replaced run_task is treated differently: tests/test_judge_web.py::test_build_passes_the_web_entry_to_every_task
+# (an existing test that may not change) replaces it with a fake that takes no `logs` and returns only
+# "passed" and "workspace".
+_REAL_RUN_TASK = run_task
+
+
 def build(product: Path, text: str) -> list[dict]:
     """Build a product task by task. Each task starts from the work of the tasks before it, and is judged by
-    the hidden tests of every task so far, so a new task cannot quietly break an old one."""
+    the hidden tests of every task so far, so a new task cannot quietly break an old one.
+    Each task's logs go to product/logs/<task>/, and the result table to product/RESULT.md."""
     global PROJECT
     PROJECT = product / "project"
     serve = web_entry(product)
@@ -521,17 +534,24 @@ def build(product: Path, text: str) -> list[dict]:
         for test_file in (task / "hidden").glob("test_*.py"):
             shutil.copy(test_file, checks / f"test_{task.name.replace('-', '_')}_{test_file.stem[5:]}.py")
         print(f"Task {task.name}", flush=True)
-        result = run_task(task, text, hidden=checks, serve=serve)
+        logs = product / "logs" / task.name
+        if run_task is _REAL_RUN_TASK or "logs" in inspect.signature(run_task).parameters:
+            result = run_task(task, text, hidden=checks, serve=serve, logs=logs)
+        else:  # only a test's fake; see _REAL_RUN_TASK
+            result = run_task(task, text, hidden=checks, serve=serve)
         results.append(result)
         if not result["passed"]:
             print(f"  Stopped: {task.name} did not pass in {MAX_TRIES} tries. The product keeps the work up to the task before it."
-                  f"\n  Look at out/logs/{task.name}/ . Often the task text or a hidden test needs a fix.")
+                  f"\n  Look at {product / 'logs' / task.name}/ . Often the task text or a hidden test needs a fix.")
             break
         # the passed work becomes the new state of the product
         workspace = Path(result["workspace"])
         shutil.rmtree(PROJECT)
         shutil.copytree(workspace, PROJECT, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache", "*.pyc"))
     shutil.rmtree(checks, ignore_errors=True)
+    rows = results if run_task is _REAL_RUN_TASK else [
+        {"task": t.name, "tries": "?", "seconds": 0, "cost": 0.0} | r for t, r in zip(tasks, results)]
+    (product / "RESULT.md").write_text("# Build result\n\n" + report(rows) + "\n")
     return results
 
 
