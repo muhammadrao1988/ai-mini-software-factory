@@ -9,6 +9,7 @@ never sees, judge the result. A report shows what passed, how many tries it took
 
 Usage:  uv run factory.py start "an online parcel tracking system" --name tracking
         uv run factory.py start "a room booking API" --name rooms --web   (plan a web API product)
+        uv run factory.py check products/tracking       (check the plan before you build; no AI)
         uv run factory.py build products/tracking       (build your product, task by task)
 
         uv run factory.py tasks/01-discount-code         (the demo: one task on the demo shop)
@@ -18,6 +19,7 @@ Usage:  uv run factory.py start "an online parcel tracking system" --name tracki
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -431,6 +433,54 @@ def write_plan(product: Path, plan: dict, name: str, web: bool = False) -> list[
     return folders
 
 
+def imports_app(tree: ast.AST) -> bool:
+    """True if the code imports the package `app` or one of its modules."""
+    def is_app(name: str | None) -> bool:
+        return name is not None and (name == "app" or name.startswith("app."))
+    return any(isinstance(n, ast.Import) and any(is_app(a.name) for a in n.names)
+               or isinstance(n, ast.ImportFrom) and is_app(n.module) for n in ast.walk(tree))
+
+
+def check_plan(product: Path) -> list[str]:
+    """Check a product folder from write_plan before it is built. Returns the problems as plain sentences."""
+    folder = product / "tasks"
+    tasks = sorted(p for p in folder.iterdir() if (p / "task.md").exists()) if folder.is_dir() else []
+    if not (product / "project").is_dir() or not tasks:
+        raise ValueError(f"{product} is not a product folder: it needs project/ and task folders in tasks/")
+    entry = web_entry(product)
+    problems = []
+    for task in tasks:
+        found = []
+        files = sorted((task / "hidden").glob("test_*.py"))
+        if not files:
+            found.append("there are no hidden tests in hidden/.")
+        broken = False
+        for file in files:
+            text = file.read_text()
+            try:
+                tree = ast.parse(text)
+            except SyntaxError as error:
+                found, broken = [f"{file.name} is not valid Python (line {error.lineno})."], True
+                break
+            tests = [n for n in ast.walk(tree)
+                     if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")]
+            if not tests:
+                found.append(f"{file.name} has no tests.")
+            found += [f"{file.name}: {t.name} has no docstring, so a failure gives no note." for t in tests
+                      if ast.get_docstring(t) is None]
+            if entry is not None and imports_app(tree):
+                found.append(f"{file.name} imports app; hidden tests of a web product must call it over HTTP.")
+            if entry is not None and "PRODUCT_URL" not in text:
+                found.append(f"{file.name} does not use PRODUCT_URL to find the service.")
+        if entry is not None and files and not broken:
+            log = product / "logs" / "check" / f"{task.name}.txt"
+            _, _, names = pytest(task / "hidden", product / "project", log, serve=entry)
+            if names == [COULD_NOT_RUN]:
+                found.append(f"the hidden tests could not run against the starting project; the details are in {log}.")
+        problems += [f"{task.name}: {problem}" for problem in found]
+    return problems
+
+
 def start(idea: str, name: str, how_many: int, web: bool = False) -> None:
     """Turn an idea into a new product folder: an empty starter project and a list of tasks with hidden tests."""
     product = HERE / "products" / name
@@ -509,7 +559,7 @@ def main() -> None:
     global USE_API_KEY, PROJECT
     parser = argparse.ArgumentParser(description="A mini software factory. Start a product from an idea, build it, "
                                                  "or run the demo tasks.")
-    parser.add_argument("command_or_path", help='"start", "build", or the path of a demo task folder')
+    parser.add_argument("command_or_path", help='"start", "check", "build", or the path of a demo task folder')
     parser.add_argument("target", nargs="?", help='for start: your idea in quotes. For build: the product folder')
     parser.add_argument("--name", default="my-product", help="start: the name of the new product folder")
     parser.add_argument("--tasks", type=int, default=5, help="start: how many tasks the planner makes (default 5)")
@@ -524,6 +574,16 @@ def main() -> None:
     USE_API_KEY = args.api_key
     if USE_API_KEY and not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("--api-key was given, but ANTHROPIC_API_KEY is not set.")
+    if args.command_or_path == "check":   # needs no AI, so it comes before the check for claude
+        if not args.target:
+            sys.exit("Give the product folder:  uv run factory.py check products/tracking")
+        problems = check_plan(Path(args.target).resolve())
+        for problem in problems:
+            print(problem)
+        if problems:
+            sys.exit(1)
+        print("The plan looks fine.")
+        return
     if not shutil.which("claude"):
         sys.exit("Claude Code is not installed. See the README, step 1.")
     text = "ticket.md" if args.tickets else "task.md"

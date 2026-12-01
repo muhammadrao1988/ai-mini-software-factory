@@ -185,6 +185,7 @@ cd ai-mini-software-factory
 
 ```bash
 uv run factory.py start "your idea in one sentence" --name my-product
+uv run factory.py check products/my-product   # checks the plan and its hidden tests before you build (no AI)
 uv run factory.py build products/my-product
 ```
 
