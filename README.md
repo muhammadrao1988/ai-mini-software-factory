@@ -190,6 +190,8 @@ uv run factory.py check products/my-product   # checks the plan and its hidden t
 uv run factory.py build products/my-product
 ```
 
+After a build, `uv run factory.py verify products/my-product` runs the hidden tests of every task again, all together, on the finished product (no AI).
+
 Add `--web` to `start` to plan a small JSON web API instead; the factory serves it over HTTP while the hidden tests run.
 
 Between the two commands, read `task.md` and `checklist.md` in each folder of `products/my-product/tasks/`.

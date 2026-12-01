@@ -11,6 +11,7 @@ Usage:  uv run factory.py start "an online parcel tracking system" --name tracki
         uv run factory.py start "a room booking API" --name rooms --web   (plan a web API product)
         uv run factory.py check products/tracking       (check the plan before you build; no AI)
         uv run factory.py build products/tracking       (build your product, task by task)
+        uv run factory.py verify products/tracking      (run every hidden test again on the finished product; no AI)
 
         uv run factory.py tasks/01-discount-code         (the demo: one task on the demo shop)
         uv run factory.py tasks                          (the demo: every task)
@@ -512,6 +513,31 @@ def start(idea: str, name: str, how_many: int, web: bool = False) -> None:
           f"\nThen build it:  uv run factory.py build products/{name}")
 
 
+def copy_hidden(task: Path, folder: Path) -> list[Path]:
+    """Copy the hidden tests of a task into `folder`, each under a name that is unique across tasks."""
+    copies = []
+    for file in (task / "hidden").glob("test_*.py"):
+        copies.append(folder / f"test_{task.name.replace('-', '_')}_{file.stem[5:]}.py")
+        shutil.copy(file, copies[-1])
+    return sorted(copies)
+
+
+def verify(product: Path) -> tuple[int, int, list[str]]:
+    """Run the hidden tests of every task together, in one judge run, against the finished project. No AI."""
+    folder = product / "tasks"
+    tasks = sorted(p for p in folder.iterdir() if (p / "task.md").exists()) if folder.is_dir() else []
+    if not (product / "project").is_dir() or not tasks:
+        raise ValueError(f"{product} is not a product folder: it needs project/ and task folders in tasks/")
+    entry = web_entry(product)
+    checks = Path(tempfile.mkdtemp(prefix="factory-verify-"))
+    try:
+        if not [copy for task in tasks for copy in copy_hidden(task, checks)]:
+            raise ValueError(f"{product} has no hidden tests in its task folders.")
+        return pytest(checks, product / "project", product / "logs" / "verify.txt", serve=entry)
+    finally:
+        shutil.rmtree(checks, ignore_errors=True)
+
+
 # build always gives the real run_task its `logs` and puts its results into report() unchanged. Only a
 # replaced run_task is treated differently: tests/test_judge_web.py::test_build_passes_the_web_entry_to_every_task
 # (an existing test that may not change) replaces it with a fake that takes no `logs` and returns only
@@ -531,8 +557,7 @@ def build(product: Path, text: str) -> list[dict]:
         sys.exit(f"{product} is not a product folder. Make one with: uv run factory.py start \"your idea\" --name my-product")
     results, checks = [], Path(tempfile.mkdtemp(prefix="factory-checks-"))
     for task in tasks:
-        for test_file in (task / "hidden").glob("test_*.py"):
-            shutil.copy(test_file, checks / f"test_{task.name.replace('-', '_')}_{test_file.stem[5:]}.py")
+        copy_hidden(task, checks)
         print(f"Task {task.name}", flush=True)
         logs = product / "logs" / task.name
         if run_task is _REAL_RUN_TASK or "logs" in inspect.signature(run_task).parameters:
@@ -579,7 +604,7 @@ def main() -> None:
     global USE_API_KEY, PROJECT
     parser = argparse.ArgumentParser(description="A mini software factory. Start a product from an idea, build it, "
                                                  "or run the demo tasks.")
-    parser.add_argument("command_or_path", help='"start", "check", "build", or the path of a demo task folder')
+    parser.add_argument("command_or_path", help='"start", "check", "build", "verify", or the path of a demo task folder')
     parser.add_argument("target", nargs="?", help='for start: your idea in quotes. For build: the product folder')
     parser.add_argument("--name", default="my-product", help="start: the name of the new product folder")
     parser.add_argument("--tasks", type=int, default=5, help="start: how many tasks the planner makes (default 5)")
@@ -603,6 +628,21 @@ def main() -> None:
         if problems:
             sys.exit(1)
         print("The plan looks fine.")
+        return
+    if args.command_or_path == "verify":   # needs no AI either
+        if not args.target:
+            sys.exit("Give the product folder:  uv run factory.py verify products/tracking")
+        product = Path(args.target).resolve()
+        try:
+            passed, failed, names = verify(product)
+        except ValueError as error:
+            sys.exit(str(error))
+        print(f"{passed} passed, {failed} failed.")
+        for name in names:
+            print(f"  - {name}")
+        print(f"The judge's full output: {product / 'logs' / 'verify.txt'}")
+        if failed > 0 or passed == 0:
+            sys.exit(1)
         return
     if not shutil.which("claude"):
         sys.exit("Claude Code is not installed. See the README, step 1.")
