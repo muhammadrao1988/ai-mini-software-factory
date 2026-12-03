@@ -36,6 +36,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE / "demo"      # the project the agents work on; change it with --project
 MAX_TRIES = 3
+JUDGE_TIMEOUT = 300          # seconds one run of the judge's tests may take
 COULD_NOT_RUN = "the code could not be loaded, or the tests could not start"
 MODEL = os.environ.get("FACTORY_MODEL", "sonnet")
 # The agent may read and change files in its workspace and run the tests. Nothing else.
@@ -163,7 +164,7 @@ def pytest(tests: Path, workspace: Path, log: Path, serve: str | None = None) ->
         args = [sys.executable, "-m", "pytest", str(judge / "checks"), "-q", "-c", str(judge / "empty.ini"),
                 "--rootdir", str(judge / "checks"), "--noconftest", "-p", "no:cacheprovider", "-rf", "--tb=short"]
         if serve is None:
-            done = run(args, judge, env, timeout=300)
+            done = run(args, judge, env, timeout=JUDGE_TIMEOUT)
         else:
             try:
                 service = start_service(code, serve)
@@ -171,7 +172,9 @@ def pytest(tests: Path, workspace: Path, log: Path, serve: str | None = None) ->
                 problem = f"The service could not start.\n{error}\n"
             else:
                 with service:  # stopped after the run, even if the run raises
-                    done = run(args, judge, dict(env, PRODUCT_URL=service.url), timeout=300)
+                    done = run(args, judge, dict(env, PRODUCT_URL=service.url), timeout=JUDGE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        problem = f"The tests did not finish within {JUDGE_TIMEOUT} seconds and were stopped.\n"
     finally:
         shutil.rmtree(judge, ignore_errors=True)
     log.parent.mkdir(parents=True, exist_ok=True)
