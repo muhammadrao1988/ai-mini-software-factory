@@ -76,6 +76,8 @@ means. The planner is an AI, so read its list.
 
 **3. Build it**
 
+An agent that has not finished after 30 minutes is stopped, and that try does not pass.
+
 ```bash
 uv run factory.py build products/parcel-tracking
 ```
