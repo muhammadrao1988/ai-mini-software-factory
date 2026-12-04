@@ -29,3 +29,8 @@ The owner agent reads this file first, every day. Write wishes, corrections or a
     come from it.
   - Keep it cheap: asking costs little, a wrong build costs a lot.
   It is fine if this moves the 10 December date by a few days. Say so in the journal.
+- **Which model for which part (owner, same day):** use the stronger model (`opus`) for the intent interview and
+  for planning, and keep `sonnet` for building. The talk with the creator is short, but a wrong understanding
+  there is the most costly mistake. Building is long, so the cheaper model fits. Make the model a setting for each
+  part, with these as the defaults. Subscription login only, as always. Note in the journal how much the
+  interview used, so the owner can see the cost.
