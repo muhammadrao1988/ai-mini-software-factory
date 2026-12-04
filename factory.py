@@ -21,15 +21,19 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import inspect
 import json
 import os
+import queue
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -37,6 +41,7 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE / "demo"      # the project the agents work on; change it with --project
 MAX_TRIES = 3
 JUDGE_TIMEOUT = 300          # seconds one run of the judge's tests may take
+AGENT_TIMEOUT = 1800         # seconds one agent run may take
 COULD_NOT_RUN = "the code could not be loaded, or the tests could not start"
 MODEL = os.environ.get("FACTORY_MODEL", "sonnet")
 # The agent may read and change files in its workspace and run the tests. Nothing else.
@@ -97,44 +102,107 @@ def step_in_words(name: str, given: dict, workspace: Path) -> str:
     return f"uses {name}"
 
 
-def ask_agent(prompt: str, workspace: Path, log: Path) -> dict:
-    """One run of the agent. Shows each step while it works, and saves the steps and its answer in the log."""
-    agent = subprocess.Popen(["claude", "-p", "--model", MODEL, "--output-format", "stream-json", "--verbose",
-                              "--append-system-prompt", RULES, "--allowedTools", *AGENT_TOOLS],
-                             cwd=workspace, env=agent_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, text=True)
-    agent.stdin.write(prompt)
-    agent.stdin.close()
-    steps, answer = [], None
-    for line in agent.stdout:
+def kill_agent(agent: subprocess.Popen) -> None:
+    """Stop the agent and every program in its process group, also when the agent itself has already exited."""
+    try:
+        if os.name == "posix":
+            os.killpg(agent.pid, signal.SIGKILL)
+        else:
+            agent.kill()
+    except OSError:        # nothing left to kill
+        pass
+
+
+def agent_lines(agent: subprocess.Popen, prompt: str, deadline: float):
+    """Give the agent the prompt and yield the lines it prints, until it is done or the deadline has passed.
+
+    A helper thread does the writing and reading. A program that left the agent's process group survives the
+    kill and can keep these pipes open. Then only the helper thread stays blocked, not the factory."""
+    lines = queue.Queue()
+
+    def talk() -> None:
         try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") == "assistant":
-            for part in event.get("message", {}).get("content", []):
-                if part.get("type") == "tool_use":
-                    step = step_in_words(part.get("name", ""), part.get("input", {}), workspace)
-                    steps.append(step)
-                    print(f"      agent {step}", flush=True)
-        elif event.get("type") == "user":      # the result of a step; a refused step is marked
-            content = event.get("message", {}).get("content", [])
-            for part in content if isinstance(content, list) else []:
-                if part.get("type") == "tool_result" and part.get("is_error") and steps:
-                    if "permission" in str(part.get("content", "")).lower() and not steps[-1].endswith("(not allowed)"):
-                        steps[-1] += "  (not allowed)"
-                        print("        -> not allowed, refused", flush=True)
-        elif event.get("type") == "result":
-            answer = event
-    agent.wait(timeout=60)
+            with contextlib.suppress(BrokenPipeError):     # the agent ended before reading all of it
+                agent.stdin.write(prompt)
+            with contextlib.suppress(BrokenPipeError):
+                agent.stdin.close()
+            for line in agent.stdout:
+                lines.put(line)
+            lines.put(None)
+        except BaseException as error:                     # handed to the caller
+            lines.put(error)
+
+    threading.Thread(target=talk, daemon=True).start()
+    while (left := deadline - time.monotonic()) > 0:
+        try:
+            line = lines.get(timeout=left)
+        except queue.Empty:
+            return
+        if line is None:
+            return
+        if isinstance(line, BaseException):
+            raise line
+        yield line
+
+
+def ask_agent(prompt: str, workspace: Path, log: Path) -> dict:
+    """One run of the agent. Shows each step while it works, and saves the steps and its answer in the log.
+
+    After AGENT_TIMEOUT seconds the agent and the programs it started are stopped."""
+    steps, answer = [], None
+    started, out_of_time = time.monotonic(), threading.Event()
+    with tempfile.TemporaryFile("w+", errors="replace") as errors:     # a file, so error output never blocks
+        agent = subprocess.Popen(["claude", "-p", "--model", MODEL, "--output-format", "stream-json", "--verbose",
+                                  "--append-system-prompt", RULES, "--allowedTools", *AGENT_TOOLS],
+                                 cwd=workspace, env=agent_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 stderr=errors, text=True, start_new_session=True)
+        timer = threading.Timer(AGENT_TIMEOUT, lambda: (out_of_time.set(), kill_agent(agent)))
+        timer.daemon = True
+        try:
+            timer.start()
+            # the 5 extra seconds let the last lines arrive after the timer has stopped the agent
+            for line in agent_lines(agent, prompt, started + AGENT_TIMEOUT + 5):
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if event.get("type") == "assistant":
+                    for part in event.get("message", {}).get("content", []):
+                        if part.get("type") == "tool_use":
+                            step = step_in_words(part.get("name", ""), part.get("input", {}), workspace)
+                            steps.append(step)
+                            print(f"      agent {step}", flush=True)
+                elif event.get("type") == "user":      # the result of a step; a refused step is marked
+                    content = event.get("message", {}).get("content", [])
+                    for part in content if isinstance(content, list) else []:
+                        if part.get("type") == "tool_result" and part.get("is_error") and steps:
+                            refused = "permission" in str(part.get("content", "")).lower()
+                            if refused and not steps[-1].endswith("(not allowed)"):
+                                steps[-1] += "  (not allowed)"
+                                print("        -> not allowed, refused", flush=True)
+                elif event.get("type") == "result":
+                    answer = event
+            agent.wait()       # cannot hang: the timer is still running
+        except BaseException:
+            kill_agent(agent)
+            agent.wait()
+            raise
+        finally:
+            timer.cancel()
+        errors.seek(0)
+        problem = errors.read()[-500:]
     log.parent.mkdir(parents=True, exist_ok=True)
+    told = "WHAT THE AGENT WAS TOLD\n" + prompt + "\n\nWHAT THE AGENT DID\n" + "\n".join(f"- {s}" for s in steps)
+    if answer is None and out_of_time.is_set():
+        said = f"The agent did not finish within {AGENT_TIMEOUT} seconds and was stopped."
+        log.write_text(said + "\n\n" + told + "\n")
+        return {"ok": False, "said": said, "seconds": round(time.monotonic() - started), "cost": 0.0, "turns": 0,
+                "steps": steps}
     if answer is None:
-        problem = agent.stderr.read()[-500:]
         log.write_text("The agent did not answer.\n" + problem)
         return {"ok": False, "said": problem, "seconds": 0, "cost": 0.0, "turns": 0, "steps": steps}
     said = answer.get("result", "") or ""
-    log.write_text("WHAT THE AGENT WAS TOLD\n" + prompt + "\n\nWHAT THE AGENT DID\n"
-                   + "\n".join(f"- {s}" for s in steps) + "\n\nWHAT THE AGENT SAID AT THE END\n" + said + "\n")
+    log.write_text(told + "\n\nWHAT THE AGENT SAID AT THE END\n" + said + "\n")
     return {"ok": not answer.get("is_error", False), "said": said, "steps": steps,
             "seconds": round(answer.get("duration_ms", 0) / 1000), "cost": answer.get("total_cost_usd", 0.0),
             "turns": answer.get("num_turns", 0)}
