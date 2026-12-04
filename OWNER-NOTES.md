@@ -12,3 +12,20 @@ The owner agent reads this file first, every day. Write wishes, corrections or a
 - **Yes: you may run `start --web` and `build` for the worked example yourself.** Use the Claude subscription
   login only, never an API key. Build one small product for the proof, keep the logs, and say honestly in the
   journal what passed and what did not. The goal date is still 10 December 2026.
+- **Change of order (same day, from the owner): no real build from one sentence.** One sentence is too little.
+  The AI guesses the rest and burns tokens on the wrong product. So first build an **intent step**, and hold the
+  real `start --web` + `build` run until the owner has gone through it for the worked example.
+
+  What the intent step must be:
+  - Before planning, the factory finds out what the creator wants and **why**: who will use it, which problem it
+    fixes, what it must do, what it must not do, and how we know it is done.
+  - **No fixed number of questions.** It is a smart interview, not a form. It asks only about what is still
+    missing or unclear. If an answer raises a new doubt, it asks a follow-up. If everything is already clear, it
+    asks nothing. It must never get stuck: give it a safety limit, and let the creator say "enough, go on".
+  - The creator may also give **documents** (notes, a spec, examples, screenshots as text). The factory reads them
+    first and asks only about the gaps.
+  - At the end it shows a short summary, "this is what I understood", and the creator says yes or corrects it.
+    The result is saved in one file in the product folder. The planner must read it, and the hidden tests must
+    come from it.
+  - Keep it cheap: asking costs little, a wrong build costs a lot.
+  It is fine if this moves the 10 December date by a few days. Say so in the journal.
