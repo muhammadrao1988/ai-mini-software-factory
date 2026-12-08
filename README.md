@@ -92,6 +92,22 @@ app while the tests run, and the tests find its address in the environment varia
 For the tracking system: 5 of 5 tasks passed, in 119 seconds, for $0.84 at API prices. The result is in
 [`products/parcel-tracking`](products/parcel-tracking/): the plan, the checklists and the finished code.
 
+## Say what you want first: `intent`
+
+One sentence is often too little. With `intent`, an AI interviews you before any planning: who will use the
+product, which problem it fixes and why, what it must do, what it must not do, and how we know it is done.
+
+```bash
+uv run factory.py intent "a room booking API" --name rooms --doc notes.md --doc spec.txt
+```
+
+`--doc` is optional and can be given many times. The AI reads the documents first and asks only about what is
+missing. Type `enough` at any question to stop the questions. At the end you see a summary; type `yes`, or write
+what is wrong. After your `yes`, it is saved in `products/rooms/intent.md`.
+
+After `intent --name rooms`, run `uv run factory.py start "<idea>" --name rooms --web`, and the planner reads
+`intent.md`.
+
 ## What else you can use it for
 
 | You want to | Do this |
@@ -331,12 +347,15 @@ project, so the tasks, the hidden tests and the reference answers are not in it.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `--name` | `my-product` | `start`: the name of your product folder |
+| `--name` | `my-product` | `intent`, `start`: the name of your product folder |
+| `--doc` | none | `intent`: a document to read first; can be given many times |
 | `--tasks` | `5` | `start`: how many tasks the planner makes |
 | `--tickets` | off | Give the agent `ticket.md` instead of `task.md` |
 | `--project` | the demo shop | Demo-style tasks only: the Python project the agents work on |
 | `--api-key` | off | Pay with `ANTHROPIC_API_KEY` instead of the Claude sign-in |
-| `FACTORY_MODEL` | `sonnet` | The AI model the agent uses |
+| `FACTORY_MODEL` | `sonnet` | The AI model that builds |
+| `FACTORY_INTERVIEW_MODEL` | `opus` | The AI model that interviews you |
+| `FACTORY_PLANNER_MODEL` | `opus` | The AI model that plans |
 
 </details>
 
