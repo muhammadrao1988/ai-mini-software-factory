@@ -105,8 +105,8 @@ uv run factory.py intent "a room booking API" --name rooms --doc notes.md --doc 
 missing. Type `enough` at any question to stop the questions. At the end you see a summary; type `yes`, or write
 what is wrong. After your `yes`, it is saved in `products/rooms/intent.md`.
 
-For now `start` does not read `intent.md`; that is a later step. `start` also refuses a product folder that
-already exists, so to plan after an interview, give `start` another `--name`.
+After `intent --name rooms`, run `uv run factory.py start "<idea>" --name rooms --web`, and the planner reads
+`intent.md`.
 
 ## What else you can use it for
 
