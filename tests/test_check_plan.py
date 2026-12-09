@@ -83,7 +83,7 @@ def test_web_tests_must_not_import_app_and_must_use_product_url(tmp_path, monkey
         problems = factory.check_plan(make(tmp_path / line.replace(" ", "_"), text, web=True))
         assert any("imports app" in p for p in problems), line
         assert any("PRODUCT_URL" in p for p in problems), line
-    text = 'import apple\nfrom application import x\n\n\ndef test_x():\n    """X at PRODUCT_URL."""\n'
+    text = 'import apple, urllib.request\nfrom application import x\n\n\ndef test_x():\n    """X at PRODUCT_URL."""\n'
     assert factory.check_plan(make(tmp_path / "ok", text, web=True)) == []
 
 

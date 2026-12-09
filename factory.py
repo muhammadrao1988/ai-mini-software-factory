@@ -596,6 +596,10 @@ def check_plan(product: Path) -> list[str]:
                 found.append(f"{file.name} imports app; hidden tests of a web product must call it over HTTP.")
             if entry is not None and "PRODUCT_URL" not in text:
                 found.append(f"{file.name} does not use PRODUCT_URL to find the service.")
+            if entry is not None and "urllib" not in text and "http.client" not in text:
+                found.append(f"{file.name} does not call the service over HTTP; use urllib.request or http.client.")
+            if entry is not None and ("127.0.0.1" in text or "localhost" in text):
+                found.append(f"{file.name} hard-codes the address of the service; read it from PRODUCT_URL instead.")
         if entry is not None and files and not broken:
             log = product / "logs" / "check" / f"{task.name}.txt"
             _, _, names = pytest(task / "hidden", product / "project", log, serve=entry)
