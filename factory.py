@@ -446,6 +446,15 @@ WEB_RULES = """Rules for the product:
 - Hidden tests must not import `app`.
 """
 
+WEB_TEST_RULES = """Rules for bad input and saved data:
+- Bad input gets a 4xx status and a JSON body with an "error" text. It never gets a 500.
+- Each task says which status code each kind of bad input gets, such as a body that is not JSON, a missing field, a wrong type or an unknown id.
+- A request that was refused must not change any saved data.
+- The hidden tests of each task that takes input send bad input and check the status code.
+- The hidden tests of each task that saves data read it back with a second request.
+- The hidden tests check only what the task text says.
+"""
+
 
 INTENT_RULES = """
 Rules for intent.md:
@@ -463,7 +472,7 @@ def planner_prompt(web: bool = False, with_intent: bool = False) -> str:
     prompt = PLANNER
     if web:
         intro, rest = PLANNER.split("Rules for the product:\n")
-        prompt = intro + WEB_RULES + "\nRules for each task:\n" + rest.split("Rules for each task:\n")[1]
+        prompt = intro + WEB_RULES + "\n" + WEB_TEST_RULES + "\nRules for each task:\n" + rest.split("Rules for each task:\n")[1]
     return prompt + INTENT_RULES if with_intent else prompt
 
 
