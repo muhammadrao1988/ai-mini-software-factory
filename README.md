@@ -208,7 +208,7 @@ uv run factory.py check products/my-product   # checks the plan and its hidden t
 uv run factory.py build products/my-product
 ```
 
-For a web product, `check` also needs every hidden test to call the service over HTTP (`urllib` or `http.client`) and to read its address from `PRODUCT_URL`, not write `127.0.0.1` or `localhost`.
+For a web product, `check` also needs every hidden test to call the service over HTTP (`urllib` or `http.client`) and to read its address from `PRODUCT_URL`, not write `127.0.0.1` or `localhost`. It also reports a task whose hidden tests all pass before anything is built, because they prove nothing.
 
 After a build, `uv run factory.py verify products/my-product` runs the hidden tests of every task again, all together, on the finished product (no AI).
 

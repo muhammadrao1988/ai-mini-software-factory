@@ -574,8 +574,11 @@ def imports_app(tree: ast.AST) -> bool:
                or isinstance(n, ast.ImportFrom) and is_app(n.module) for n in ast.walk(tree))
 
 
-def check_plan(product: Path) -> list[str]:
-    """Check a product folder from write_plan before it is built. Returns the problems as plain sentences."""
+def check_plan(product: Path, must_fail_first: bool = False) -> list[str]:
+    """Check a product folder from write_plan before it is built. Returns the problems as plain sentences.
+
+    With `must_fail_first`, a web task whose hidden tests all pass on the starting project is a problem too.
+    """
     folder = product / "tasks"
     tasks = sorted(p for p in folder.iterdir() if (p / "task.md").exists()) if folder.is_dir() else []
     if not (product / "project").is_dir() or not tasks:
@@ -611,9 +614,11 @@ def check_plan(product: Path) -> list[str]:
                 found.append(f"{file.name} hard-codes the address of the service; read it from PRODUCT_URL instead.")
         if entry is not None and files and not broken:
             log = product / "logs" / "check" / f"{task.name}.txt"
-            _, _, names = pytest(task / "hidden", product / "project", log, serve=entry)
+            passed, failed, names = pytest(task / "hidden", product / "project", log, serve=entry)
             if names == [COULD_NOT_RUN]:
                 found.append(f"the hidden tests could not run against the starting project; the details are in {log}.")
+            elif must_fail_first and passed > 0 and failed == 0:
+                found.append("all hidden tests already pass on the starting project, so they prove nothing.")
         problems += [f"{task.name}: {problem}" for problem in found]
     return problems
 
@@ -895,7 +900,7 @@ def main() -> None:
     if args.command_or_path == "check":   # needs no AI, so it comes before the check for claude
         if not args.target:
             sys.exit("Give the product folder:  uv run factory.py check products/tracking")
-        problems = check_plan(Path(args.target).resolve())
+        problems = check_plan(Path(args.target).resolve(), must_fail_first=True)
         for problem in problems:
             print(problem)
         if problems:
