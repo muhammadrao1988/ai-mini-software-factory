@@ -815,6 +815,27 @@ def verify(product: Path) -> tuple[int, int, list[str]]:
         shutil.rmtree(checks, ignore_errors=True)
 
 
+def judge_selftest(product: Path, solution: Path) -> list[str]:
+    """Run verify on a temporary copy of the product with a reference solution put over its project/.
+    Returns the problems as plain sentences; an empty list means the hidden tests accept the solution. No AI."""
+    if not solution.is_dir():
+        raise FileNotFoundError(f"The solution folder does not exist: {solution}")
+    if not product.is_dir():
+        raise ValueError(f"{product} is not a product folder: it needs project/ and task folders in tasks/")
+    temp = Path(tempfile.mkdtemp(prefix="factory-selftest-"))
+    try:
+        copy = temp / "product"
+        shutil.copytree(product, copy)
+        shutil.copytree(solution, copy / "project", dirs_exist_ok=True)
+        passed, failed, names = verify(copy)
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    problems = [f"the reference solution fails: {name}" for name in names]
+    if passed == 0 and failed == 0:
+        problems.append("the reference solution passes no hidden tests.")
+    return problems
+
+
 # build always gives the real run_task its `logs` and puts its results into report() unchanged. Only a
 # replaced run_task is treated differently: tests/test_judge_web.py::test_build_passes_the_web_entry_to_every_task
 # (an existing test that may not change) replaces it with a fake that takes no `logs` and returns only
