@@ -13,6 +13,7 @@ Usage:  uv run factory.py intent "a room booking API" --name rooms --doc notes.m
         uv run factory.py check products/tracking       (check the plan before you build; no AI)
         uv run factory.py build products/tracking       (build your product, task by task)
         uv run factory.py verify products/tracking      (run every hidden test again on the finished product; no AI)
+        uv run factory.py selftest products/tracking --solution my-solution   (do the hidden tests accept a known-good solution? no AI)
 
         uv run factory.py tasks/01-discount-code         (the demo: one task on the demo shop)
         uv run factory.py tasks                          (the demo: every task)
@@ -836,6 +837,22 @@ def judge_selftest(product: Path, solution: Path) -> list[str]:
     return problems
 
 
+def run_selftest(product: Path, solution: Path, say=print) -> int:
+    """Run judge_selftest and say the result. Returns 0 if the hidden tests accept the solution, 1 if there
+    are problems, 2 if the folders are wrong."""
+    try:
+        problems = judge_selftest(product, solution)
+    except (FileNotFoundError, ValueError) as error:
+        say(str(error))
+        return 2
+    if not problems:
+        say("The hidden tests accept the solution.")
+        return 0
+    for problem in problems:
+        say(problem)
+    return 1
+
+
 # build always gives the real run_task its `logs` and puts its results into report() unchanged. Only a
 # replaced run_task is treated differently: tests/test_judge_web.py::test_build_passes_the_web_entry_to_every_task
 # (an existing test that may not change) replaces it with a fake that takes no `logs` and returns only
@@ -902,7 +919,7 @@ def main() -> None:
     global USE_API_KEY, PROJECT
     parser = argparse.ArgumentParser(description="A mini software factory. Start a product from an idea, build it, "
                                                  "or run the demo tasks.")
-    parser.add_argument("command_or_path", help='"intent", "start", "check", "build", "verify", or the path of a demo task folder')
+    parser.add_argument("command_or_path", help='"intent", "start", "check", "build", "verify", "selftest", or the path of a demo task folder')
     parser.add_argument("target", nargs="?", help='for intent and start: your idea in quotes. For build: the product folder')
     parser.add_argument("--name", default="my-product", help="intent and start: the name of the product folder")
     parser.add_argument("--doc", action="append", help="intent: a document to read first; can be given many times")
@@ -912,6 +929,8 @@ def main() -> None:
                         help="give the agent the one-line ticket (ticket.md) instead of the full spec (task.md)")
     parser.add_argument("--project", type=Path,
                         help="demo tasks only: your own Python project to work on. It must have a tests/ folder")
+    parser.add_argument("--solution", type=Path,
+                        help="selftest: a folder with a known-good solution; it is put over the project/ folder of a copy")
     parser.add_argument("--api-key", action="store_true",
                         help="pay with the ANTHROPIC_API_KEY in your environment instead of the Claude sign-in")
     args = parser.parse_args()
@@ -927,6 +946,14 @@ def main() -> None:
         if problems:
             sys.exit(1)
         print("The plan looks fine.")
+        return
+    if args.command_or_path == "selftest":   # needs no AI either
+        message = "Give the product folder and the solution:  uv run factory.py selftest products/tracking --solution my-solution"
+        if not args.target or not args.solution:
+            sys.exit(message)
+        code = run_selftest(Path(args.target).resolve(), args.solution.resolve())
+        if code != 0:
+            sys.exit(code)
         return
     if args.command_or_path == "verify":   # needs no AI either
         if not args.target:
