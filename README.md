@@ -208,7 +208,7 @@ uv run factory.py check products/my-product   # checks the plan and its hidden t
 uv run factory.py build products/my-product
 ```
 
-For a web product, `check` also needs every hidden test to call the service over HTTP (`urllib` or `http.client`) and to read its address from `PRODUCT_URL`, not write `127.0.0.1` or `localhost`. It also reports a task whose hidden tests all pass before anything is built, because they prove nothing.
+For a web product, `check` also needs every hidden test to call the service over HTTP (`urllib` or `http.client`) and to read its address from `PRODUCT_URL`, not write `127.0.0.1` or `localhost`. It also reports a task whose hidden tests all pass before anything is built, because they prove nothing. It also reports a web product where no hidden test catches `urllib.error.HTTPError` and checks a 4xx status code, because then nothing proves that bad input is refused.
 To test the hidden tests themselves, run `uv run factory.py selftest products/my-product --solution my-solution`: it puts your known-good solution over the `project/` folder of a copy and reports every hidden test that still fails (no AI).
 In code, `judge_selftest(product, solution)` in `factory.py` puts the files of a reference solution over a temporary copy of the product, runs the hidden tests on that copy, and returns the problems as sentences (an empty list means the tests accept the solution); the real product folder does not change.
 

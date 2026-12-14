@@ -624,6 +624,22 @@ def check_plan(product: Path, must_fail_first: bool = False) -> list[str]:
     return problems
 
 
+def web_gaps(product: Path) -> list[str]:
+    """For a web product: say so if no hidden test checks that bad input is refused. Uses no AI, writes nothing."""
+    folder = product / "tasks"
+    tasks = sorted(p for p in folder.iterdir() if (p / "task.md").exists()) if folder.is_dir() else []
+    if not (product / "project").is_dir() or not tasks:
+        raise ValueError(f"{product} is not a product folder: it needs project/ and task folders in tasks/")
+    if web_entry(product) is None:
+        return []
+    for task in tasks:
+        for file in sorted((task / "hidden").glob("test_*.py")):
+            text = file.read_text()
+            if "HTTPError" in text and re.search(r"\b4\d\d\b", text):
+                return []
+    return ["no hidden test checks that bad input is refused; catch urllib.error.HTTPError and check a 4xx status code."]
+
+
 def start(idea: str, name: str, how_many: int, web: bool = False) -> None:
     """Turn an idea into a new product folder: an empty starter project and a list of tasks with hidden tests."""
     product = HERE / "products" / name
@@ -941,6 +957,7 @@ def main() -> None:
         if not args.target:
             sys.exit("Give the product folder:  uv run factory.py check products/tracking")
         problems = check_plan(Path(args.target).resolve(), must_fail_first=True)
+        problems += web_gaps(Path(args.target).resolve())
         for problem in problems:
             print(problem)
         if problems:
