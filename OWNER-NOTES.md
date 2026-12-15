@@ -54,3 +54,6 @@ The owner agent reads this file first, every day. Write wishes, corrections or a
   English test and see where he stands. He will run the interview himself. Rules for this product: write our own
   practice questions and never copy real test papers; keep the first version small; say honestly what it cannot
   do (for example, it cannot give an official score).
+- **Correction (owner, same day): the IELTS app is no longer the proof product.** The owner wanted a complete app
+  at once, so it was built outside the factory. The proof product is open again. Do not pick one for him and do
+  not run the real build.
