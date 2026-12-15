@@ -640,6 +640,20 @@ def web_gaps(product: Path) -> list[str]:
     return ["no hidden test checks that bad input is refused; catch urllib.error.HTTPError and check a 4xx status code."]
 
 
+def web_read_back_gaps(product: Path) -> list[str]:
+    """For a web product: name each task whose hidden tests write data (POST, PUT, PATCH) but never read it (GET)."""
+    folder = product / "tasks"
+    tasks = sorted(p for p in folder.iterdir() if (p / "task.md").exists()) if folder.is_dir() else []
+    if not tasks or web_entry(product) is None:
+        return []
+    found = []
+    for task in tasks:
+        text = "\n".join(file.read_text() for file in sorted((task / "hidden").glob("test_*.py")))
+        if re.search(r"\b(POST|PUT|PATCH)\b", text) and not re.search(r"\bGET\b", text):
+            found.append(f"{task.name}: hidden tests send data with POST, PUT or PATCH but never read it back with GET.")
+    return found
+
+
 def start(idea: str, name: str, how_many: int, web: bool = False) -> None:
     """Turn an idea into a new product folder: an empty starter project and a list of tasks with hidden tests."""
     product = HERE / "products" / name
@@ -958,6 +972,7 @@ def main() -> None:
             sys.exit("Give the product folder:  uv run factory.py check products/tracking")
         problems = check_plan(Path(args.target).resolve(), must_fail_first=True)
         problems += web_gaps(Path(args.target).resolve())
+        problems += web_read_back_gaps(Path(args.target).resolve())
         for problem in problems:
             print(problem)
         if problems:
