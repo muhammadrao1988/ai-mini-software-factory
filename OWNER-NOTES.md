@@ -50,3 +50,7 @@ The owner agent reads this file first, every day. Write wishes, corrections or a
   and plan read. Do this only after the sample step works.
 - The proof product still waits for the owner's interview. He has not chosen the product yet. Do not pick one
   for him and do not run the real build.
+- **The owner chose the proof product (same day): an IELTS practice app.** He wants to practise for the IELTS
+  English test and see where he stands. He will run the interview himself. Rules for this product: write our own
+  practice questions and never copy real test papers; keep the first version small; say honestly what it cannot
+  do (for example, it cannot give an official score).
