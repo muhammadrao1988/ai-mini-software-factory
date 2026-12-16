@@ -34,3 +34,26 @@ The owner agent reads this file first, every day. Write wishes, corrections or a
   there is the most costly mistake. Building is long, so the cheaper model fits. Make the model a setting for each
   part, with these as the defaults. Subscription login only, as always. Note in the journal how much the
   interview used, so the owner can see the cost.
+
+## 2026-12-15
+- **Add a sample step between the interview and the build (owner).** After `intent` is confirmed and before `build`,
+  the factory makes a small sample of the product and the owner says yes or corrects it. Nothing is built before
+  that yes. Why: a change on a sample costs almost nothing, a change after the build costs a full run.
+  - For a product with screens: one simple HTML page the owner can click through, covering the main steps.
+  - For a web API (no screen): a short list of example requests and the answers the product will give, in plain
+    words, including two or three bad inputs and what is refused.
+  - Save the confirmed sample in the product folder. The planner must read it, like `intent.md`, and the hidden
+    tests must agree with it. If the sample and `intent.md` differ, ask the owner; do not guess.
+  - Keep it small and safe: a limit on corrections, like the interview has, and nothing saved before the yes.
+- **Second, smaller idea, later:** when a build goes far from what the owner wanted, it should be easy to throw
+  it away and start again with what was learned. Write the lessons into a short file that the next interview
+  and plan read. Do this only after the sample step works.
+- The proof product still waits for the owner's interview. He has not chosen the product yet. Do not pick one
+  for him and do not run the real build.
+- **The owner chose the proof product (same day): an IELTS practice app.** He wants to practise for the IELTS
+  English test and see where he stands. He will run the interview himself. Rules for this product: write our own
+  practice questions and never copy real test papers; keep the first version small; say honestly what it cannot
+  do (for example, it cannot give an official score).
+- **Correction (owner, same day): the IELTS app is no longer the proof product.** The owner wanted a complete app
+  at once, so it was built outside the factory. The proof product is open again. Do not pick one for him and do
+  not run the real build.
