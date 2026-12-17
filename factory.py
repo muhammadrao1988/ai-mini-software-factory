@@ -8,6 +8,7 @@ A task goes in. An AI agent builds it alone in its own copy of the project. Hidd
 never sees, judge the result. A report shows what passed, how many tries it took and what it cost.
 
 Usage:  uv run factory.py intent "a room booking API" --name rooms --doc notes.md   (an AI interviews you first)
+        uv run factory.py sample products/rooms   (an AI shows you a sample before you build)
         uv run factory.py start "an online parcel tracking system" --name tracking
         uv run factory.py start "a room booking API" --name rooms --web   (plan a web API product)
         uv run factory.py check products/tracking       (check the plan before you build; no AI)
@@ -921,6 +922,20 @@ def sample(product: Path, think=None, ask=None, say=print) -> Path:
                        f"The owner answered: {answer}")
 
 
+def run_sample(product: Path, think=None, ask=None, say=print) -> int:
+    """Run sample() and turn its expected errors into a message and an exit code (0 = saved, 1 = not saved)."""
+    try:
+        file = sample(product, think=think, ask=ask, say=say)
+    except (FileNotFoundError, FileExistsError, RuntimeError, ValueError) as error:
+        say(str(error))
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        say("Stopped. Nothing was saved.")
+        return 1
+    say(f"Saved in {file}")
+    return 0
+
+
 def copy_hidden(task: Path, folder: Path) -> list[Path]:
     """Copy the hidden tests of a task into `folder`, each under a name that is unique across tasks."""
     copies = []
@@ -1049,7 +1064,7 @@ def main() -> None:
     global USE_API_KEY, PROJECT
     parser = argparse.ArgumentParser(description="A mini software factory. Start a product from an idea, build it, "
                                                  "or run the demo tasks.")
-    parser.add_argument("command_or_path", help='"intent", "start", "check", "build", "verify", "selftest", or the path of a demo task folder')
+    parser.add_argument("command_or_path", help='"intent", "sample", "start", "check", "build", "verify", "selftest", or the path of a demo task folder')
     parser.add_argument("target", nargs="?", help='for intent and start: your idea in quotes. For build: the product folder')
     parser.add_argument("--name", default="my-product", help="intent and start: the name of the product folder")
     parser.add_argument("--doc", action="append", help="intent: a document to read first; can be given many times")
@@ -1117,6 +1132,14 @@ def main() -> None:
             sys.exit("\nStopped. Nothing was saved.")
         except (RuntimeError, ValueError, OSError) as error:
             sys.exit(str(error))
+        return
+    if args.command_or_path == "sample":
+        if not args.target:
+            sys.exit("Give the product folder:  uv run factory.py sample products/rooms")
+        print("An AI will show you example requests and answers. Say yes, or write what is wrong.", flush=True)
+        code = run_sample(Path(args.target).resolve())
+        if code != 0:
+            sys.exit(code)
         return
     if args.command_or_path == "start":
         if not args.target:

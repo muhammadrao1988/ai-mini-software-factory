@@ -108,7 +108,7 @@ what is wrong. After your `yes`, it is saved in `products/rooms/intent.md`.
 After `intent --name rooms`, run `uv run factory.py start "<idea>" --name rooms --web`, and the planner reads
 `intent.md`.
 
-The first part of a sample step (example requests and answers that you confirm before a web API is built) is in `factory.py`, with no command yet.
+Run `uv run factory.py sample products/rooms` and an AI shows you example requests and answers from `intent.md`; say `yes`, or write what is wrong, and after your `yes` it is saved in `products/rooms/sample.md`.
 
 ## What else you can use it for
 
