@@ -108,7 +108,7 @@ what is wrong. After your `yes`, it is saved in `products/rooms/intent.md`.
 After `intent --name rooms`, run `uv run factory.py start "<idea>" --name rooms --web`, and the planner reads
 `intent.md`.
 
-Run `uv run factory.py sample products/rooms` and an AI shows you example requests and answers from `intent.md`; say `yes`, or write what is wrong, and after your `yes` it is saved in `products/rooms/sample.md`.
+Run `uv run factory.py sample products/rooms` and an AI shows you example requests and answers from `intent.md`; say `yes`, or write what is wrong, and after your `yes` it is saved in `products/rooms/sample.md`. When `sample.md` exists, the planner reads it in `start`.
 
 ## What else you can use it for
 
