@@ -1036,11 +1036,27 @@ def run_selftest(product: Path, solution: Path, say=print) -> int:
 _REAL_RUN_TASK = run_task
 
 
+def sample_gate(product: Path) -> None:
+    """Nothing is built before the owner has confirmed a sample. A product with intent.md needs a sample.md
+    that holds some text; a product without intent.md (an old one) is not checked. Raises ValueError."""
+    if not (product / "intent.md").is_file():
+        return
+    sample = product / "sample.md"
+    text = sample.read_bytes().decode("utf-8", errors="replace") if sample.is_file() else ""
+    if not text.strip():
+        raise ValueError(f"Nothing is built before you confirm a sample: there is no usable sample.md in {product}. "
+                         f"Run: uv run factory.py sample {product}")
+
+
 def build(product: Path, text: str) -> list[dict]:
     """Build a product task by task. Each task starts from the work of the tasks before it, and is judged by
     the hidden tests of every task so far, so a new task cannot quietly break an old one.
     Each task's logs go to product/logs/<task>/, and the result table to product/RESULT.md."""
     global PROJECT
+    try:
+        sample_gate(product)
+    except ValueError as error:
+        sys.exit(str(error))
     PROJECT = product / "project"
     serve = web_entry(product)
     tasks = sorted(p for p in (product / "tasks").iterdir() if (p / "task.md").exists())
