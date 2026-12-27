@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import hashlib
 import inspect
 import json
 import os
@@ -709,6 +710,9 @@ def start(idea: str, name: str, how_many: int, web: bool = False) -> None:
         sys.exit("The planner did not return a plan:\n" + (done.stderr or done.stdout)[-500:])
 
     folders = write_plan(product, plan, name, web)
+    if (product / "intent.md").is_file():    # remember which sample this plan was made from; build checks it
+        digest = hashlib.sha256(sample_text.encode("utf-8")).hexdigest() if sample_text is not None else "none"
+        (product / "plan-sample.txt").write_text(digest + "\n")
     (product / "idea.md").write_text(f"{idea}\n\n{plan['summary']}\n")
     for folder, task in zip(folders, plan["tasks"]):
         print(f"  {folder.name}: {task['ticket'].strip()}")
@@ -1048,6 +1052,20 @@ def sample_gate(product: Path) -> None:
                          f"Run: uv run factory.py sample {product}")
 
 
+def plan_gate(product: Path) -> None:
+    """A plan is built only with the sample it was made from. Plans without plan-sample.txt (older ones) are
+    not checked. Only reads. Raises ValueError."""
+    record = product / "plan-sample.txt"
+    if not record.is_file():
+        return
+    sample = product / "sample.md"
+    if sample.is_file() and record.read_bytes().strip() == hashlib.sha256(sample.read_bytes()).hexdigest().encode():
+        return
+    raise ValueError(f"This plan was not made from the sample.md you confirmed. To plan again, keep only intent.md "
+                     f"and sample.md in {product}, then run: uv run factory.py start \"your idea\" "
+                     f"--name {product.name} (add --web for a web API).")
+
+
 def build(product: Path, text: str) -> list[dict]:
     """Build a product task by task. Each task starts from the work of the tasks before it, and is judged by
     the hidden tests of every task so far, so a new task cannot quietly break an old one.
@@ -1055,6 +1073,7 @@ def build(product: Path, text: str) -> list[dict]:
     global PROJECT
     try:
         sample_gate(product)
+        plan_gate(product)
     except ValueError as error:
         sys.exit(str(error))
     PROJECT = product / "project"
