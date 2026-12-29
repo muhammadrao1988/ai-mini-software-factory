@@ -110,6 +110,8 @@ After `intent --name rooms`, run `uv run factory.py start "<idea>" --name rooms 
 
 Run `uv run factory.py sample products/rooms` and an AI shows you example requests and answers from `intent.md`; say `yes`, or write what is wrong, and after your `yes` it is saved in `products/rooms/sample.md`. When `sample.md` exists, the planner reads it in `start`. `build` refuses to start for a product that has `intent.md` but no confirmed `sample.md`. `build` also refuses a plan that was made without the confirmed sample, or before the sample was changed.
 
+If a build failed, put what it taught you in `lessons.md` in the product folder (next to `intent.md`), delete the plan, and run `start` again; the planner reads it.
+
 ## What else you can use it for
 
 | You want to | Do this |
