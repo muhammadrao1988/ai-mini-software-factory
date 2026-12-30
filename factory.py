@@ -706,6 +706,11 @@ def web_read_back_gaps(product: Path) -> list[str]:
     return found
 
 
+def wants_web(product: Path, web: bool) -> bool:
+    """Plan a web API if --web was typed, or the product has sample.md (samples are only made of web APIs)."""
+    return web or (product / "sample.md").is_file()
+
+
 def start(idea: str, name: str, how_many: int, web: bool = False) -> None:
     """Turn an idea into a new product folder: an empty starter project and a list of tasks with hidden tests."""
     product = HERE / "products" / name
@@ -1242,7 +1247,10 @@ def main() -> None:
     if args.command_or_path == "start":
         if not args.target:
             sys.exit('Give your idea in quotes:  uv run factory.py start "an online parcel tracking system" --name tracking')
-        start(args.target, name, args.tasks, args.web)
+        web = wants_web(HERE / "products" / name, args.web)
+        if web and not args.web:
+            print("sample.md shows a web API, so this is planned as a web API.")
+        start(args.target, name, args.tasks, web)
         return
     if args.command_or_path == "build":
         if not args.target:

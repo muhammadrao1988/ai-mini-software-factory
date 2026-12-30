@@ -108,7 +108,7 @@ what is wrong. After your `yes`, it is saved in `products/rooms/intent.md`.
 After `intent --name rooms`, run `uv run factory.py start "<idea>" --name rooms --web`, and the planner reads
 `intent.md`.
 
-Run `uv run factory.py sample products/rooms` and an AI shows you example requests and answers from `intent.md`; say `yes`, or write what is wrong, and after your `yes` it is saved in `products/rooms/sample.md`. When `sample.md` exists, the planner reads it in `start`. `build` refuses to start for a product that has `intent.md` but no confirmed `sample.md`. `build` also refuses a plan that was made without the confirmed sample, or before the sample was changed.
+Run `uv run factory.py sample products/rooms` and an AI shows you example requests and answers from `intent.md`; say `yes`, or write what is wrong, and after your `yes` it is saved in `products/rooms/sample.md`. When `sample.md` exists, the planner reads it in `start`. When a product has `sample.md`, `start` plans a web API even without `--web`. `build` refuses to start for a product that has `intent.md` but no confirmed `sample.md`. `build` also refuses a plan that was made without the confirmed sample, or before the sample was changed.
 
 If a build failed, put what it taught you in `lessons.md` in the product folder (next to `intent.md`), delete the plan, and run `start` again; the planner reads it.
 
