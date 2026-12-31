@@ -108,6 +108,10 @@ what is wrong. After your `yes`, it is saved in `products/rooms/intent.md`.
 After `intent --name rooms`, run `uv run factory.py start "<idea>" --name rooms --web`, and the planner reads
 `intent.md`.
 
+Run `uv run factory.py sample products/rooms` and an AI shows you example requests and answers from `intent.md`; say `yes`, or write what is wrong, and after your `yes` it is saved in `products/rooms/sample.md`. When `sample.md` exists, the planner reads it in `start`. When a product has `sample.md`, `start` plans a web API even without `--web`. `build` refuses to start for a product that has `intent.md` but no confirmed `sample.md`. `build` also refuses a plan that was made without the confirmed sample, or before the sample was changed.
+
+If a build failed, put what it taught you in `lessons.md` in the product folder (next to `intent.md`), delete the plan, and run `start` again; the planner reads it.
+
 ## What else you can use it for
 
 | You want to | Do this |
@@ -208,11 +212,13 @@ uv run factory.py check products/my-product   # checks the plan and its hidden t
 uv run factory.py build products/my-product
 ```
 
-For a web product, `check` also needs every hidden test to call the service over HTTP (`urllib` or `http.client`) and to read its address from `PRODUCT_URL`, not write `127.0.0.1` or `localhost`. It also reports a task whose hidden tests all pass before anything is built, because they prove nothing. It also reports a web product where no hidden test catches `urllib.error.HTTPError` and checks a 4xx status code, because then nothing proves that bad input is refused.
+For a web product, `check` also needs every hidden test to call the service over HTTP (`urllib` or `http.client`) and to read its address from `PRODUCT_URL`, not write `127.0.0.1` or `localhost`. It also reports a task whose hidden tests all pass before anything is built, because they prove nothing. It also reports a web product where no hidden test catches `urllib.error.HTTPError` and checks a 4xx status code, because then nothing proves that bad input is refused. It also reports a task whose hidden tests send data with POST, PUT or PATCH but never read it back with GET.
 To test the hidden tests themselves, run `uv run factory.py selftest products/my-product --solution my-solution`: it puts your known-good solution over the `project/` folder of a copy and reports every hidden test that still fails (no AI).
 In code, `judge_selftest(product, solution)` in `factory.py` puts the files of a reference solution over a temporary copy of the product, runs the hidden tests on that copy, and returns the problems as sentences (an empty list means the tests accept the solution); the real product folder does not change.
 
 After a build, `uv run factory.py verify products/my-product` runs the hidden tests of every task again, all together, on the finished product (no AI).
+
+If a build went wrong, `uv run factory.py restart products/my-product --lesson "what went wrong"` moves the old plan and build into `products/my-product-old-1` (nothing is deleted), keeps `intent.md`, `sample.md` and `lessons.md`, and adds your lesson to `lessons.md` (no AI).
 
 Add `--web` to `start` to plan a small JSON web API instead; the factory serves it over HTTP while the hidden tests run. For a web product, the planner also writes tests for bad input and for saved data.
 
