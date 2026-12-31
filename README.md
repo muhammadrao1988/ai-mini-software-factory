@@ -218,6 +218,8 @@ In code, `judge_selftest(product, solution)` in `factory.py` puts the files of a
 
 After a build, `uv run factory.py verify products/my-product` runs the hidden tests of every task again, all together, on the finished product (no AI).
 
+If a build went wrong, `uv run factory.py restart products/my-product --lesson "what went wrong"` moves the old plan and build into `products/my-product-old-1` (nothing is deleted), keeps `intent.md`, `sample.md` and `lessons.md`, and adds your lesson to `lessons.md` (no AI).
+
 Add `--web` to `start` to plan a small JSON web API instead; the factory serves it over HTTP while the hidden tests run. For a web product, the planner also writes tests for bad input and for saved data.
 
 Between the two commands, read `task.md` and `checklist.md` in each folder of `products/my-product/tasks/`.

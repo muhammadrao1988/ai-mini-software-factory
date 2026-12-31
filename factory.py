@@ -14,6 +14,7 @@ Usage:  uv run factory.py intent "a room booking API" --name rooms --doc notes.m
         uv run factory.py check products/tracking       (check the plan before you build; no AI)
         uv run factory.py build products/tracking       (build your product, task by task)
         uv run factory.py verify products/tracking      (run every hidden test again on the finished product; no AI)
+        uv run factory.py restart products/tracking --lesson "what went wrong"   (move the old plan and build away; no AI)
         uv run factory.py selftest products/tracking --solution my-solution   (do the hidden tests accept a known-good solution? no AI)
 
         uv run factory.py tasks/01-discount-code         (the demo: one task on the demo shop)
@@ -556,6 +557,33 @@ def can_plan_into(product: Path) -> bool:
     if not (product / "intent.md").is_file():
         return False
     return all(p.name in ("intent.md", "sample.md", "lessons.md") or p.name == ".DS_Store" and p.is_file() for p in product.iterdir())
+
+
+def restart(product: Path, lesson: str | None = None) -> Path:
+    """Move the plan and the build of a product into a new folder <name>-old-<n> next to it. intent.md, sample.md,
+    lessons.md and .DS_Store stay. Nothing is deleted. A lesson is added to lessons.md as one line. Returns the archive."""
+    if not (product / "intent.md").is_file():
+        raise ValueError(f"{product} has no intent.md, so there is nothing to restart from.")
+    if lesson is not None and not lesson.strip():
+        raise ValueError("The lesson is empty. Write what went wrong, or leave --lesson out.")
+    if can_plan_into(product):
+        raise ValueError(f"There is nothing to move: {product} holds no plan or build.")
+    number = 1
+    while (product.parent / f"{product.name}-old-{number}").exists():
+        number += 1
+    archive = product.parent / f"{product.name}-old-{number}"
+    archive.mkdir()
+    for entry in product.iterdir():
+        if entry.name not in ("intent.md", "sample.md", "lessons.md", ".DS_Store"):
+            shutil.move(str(entry), str(archive / entry.name))
+    if lesson is not None:
+        file = product / "lessons.md"
+        old = file.read_bytes() if file.is_file() else b""
+        with file.open("ab") as out:    # append only; no other byte changes
+            if old and not old.endswith(b"\n"):
+                out.write(b"\n")
+            out.write(f"- {' '.join(lesson.split())}\n".encode("utf-8"))
+    return archive
 
 
 WEB_APP = """import json
@@ -1167,7 +1195,7 @@ def main() -> None:
     global USE_API_KEY, PROJECT
     parser = argparse.ArgumentParser(description="A mini software factory. Start a product from an idea, build it, "
                                                  "or run the demo tasks.")
-    parser.add_argument("command_or_path", help='"intent", "sample", "start", "check", "build", "verify", "selftest", or the path of a demo task folder')
+    parser.add_argument("command_or_path", help='"intent", "sample", "start", "check", "build", "verify", "restart", "selftest", or the path of a demo task folder')
     parser.add_argument("target", nargs="?", help='for intent and start: your idea in quotes. For build: the product folder')
     parser.add_argument("--name", default="my-product", help="intent and start: the name of the product folder")
     parser.add_argument("--doc", action="append", help="intent: a document to read first; can be given many times")
@@ -1179,6 +1207,7 @@ def main() -> None:
                         help="demo tasks only: your own Python project to work on. It must have a tests/ folder")
     parser.add_argument("--solution", type=Path,
                         help="selftest: a folder with a known-good solution; it is put over the project/ folder of a copy")
+    parser.add_argument("--lesson", help="restart: what went wrong; it is added to lessons.md")
     parser.add_argument("--api-key", action="store_true",
                         help="pay with the ANTHROPIC_API_KEY in your environment instead of the Claude sign-in")
     args = parser.parse_args()
@@ -1196,6 +1225,16 @@ def main() -> None:
         if problems:
             sys.exit(1)
         print("The plan looks fine.")
+        return
+    if args.command_or_path == "restart":   # needs no AI either
+        if not args.target:
+            sys.exit("Give the product folder:  uv run factory.py restart products/tracking --lesson \"what went wrong\"")
+        try:
+            archive = restart(Path(args.target).resolve(), args.lesson)
+        except ValueError as error:
+            sys.exit(str(error))
+        print(f"Moved the old plan and build to {archive}")
+        print('Now run  uv run factory.py start "your idea" --name <name>  again.')
         return
     if args.command_or_path == "selftest":   # needs no AI either
         message = "Give the product folder and the solution:  uv run factory.py selftest products/tracking --solution my-solution"
